@@ -195,10 +195,25 @@ class SurfaceNetwork:
         return sum(nd.E for nd in self.nodes.values())
 
     # ---- (p, h) -> rho on the tables (bisection; face closure helper)
-    def _rho_from_ph(self, p, h, rho_lo=0.5, rho_hi=1190.0):
+    def _rho_from_ph(self, p, h, rho_guess=None,
+                     rho_lo=0.5, rho_hi=1190.0):
+        # bracketed bisection; a guess narrows the bracket by a decade
         lo, hi = rho_lo, rho_hi
-        for _ in range(48):
+        if rho_guess is not None:
+            glo = max(rho_lo, rho_guess / 3.0)
+            ghi = min(rho_hi, rho_guess * 3.0)
+            e_lo = h - p / glo
+            e_hi = h - p / ghi
+            pl, _, _ = self.eos.primitives(np.array([glo]),
+                                           np.array([e_lo]))
+            ph_, _, _ = self.eos.primitives(np.array([ghi]),
+                                            np.array([e_hi]))
+            if pl[0] < p < ph_[0]:
+                lo, hi = glo, ghi
+        for _ in range(24):
             mid = 0.5 * (lo + hi)
+            if (hi - lo) < 1e-5 * mid:
+                break
             e = h - p / mid
             pm, _, _ = self.eos.primitives(np.array([mid]), np.array([e]))
             if pm[0] < p:
@@ -284,7 +299,8 @@ class SurfaceNetwork:
             for _ in range(3):
                 u_f = mdot_raw / (rho_f * A_well)      # negative
                 p_f = p_i + rho_i * a_i * (u_i - u_f)
-                rho_f = self._rho_from_ph(p_f, h0 - 0.5 * u_f * u_f)
+                rho_f = self._rho_from_ph(p_f, h0 - 0.5 * u_f * u_f,
+                                          rho_guess=rho_f)
             u_f = mdot_raw / (rho_f * A_well)          # exact mass
             e_f = (h0 - 0.5 * u_f * u_f) - p_f / rho_f
             mdot_face = mdot_raw

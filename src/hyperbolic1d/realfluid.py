@@ -276,11 +276,11 @@ class SpanWagnerCO2:
         T = np.full_like(rho, 300.0)
         lo = np.full_like(rho, self.T_min)
         hi = np.full_like(rho, self.T_max)
-        for _ in range(60):
+        for _ in range(48):
             f = self._bilin(self._E, lr, T) - e
             lo = np.where(f < 0.0, np.maximum(lo, T), lo)
             hi = np.where(f > 0.0, np.minimum(hi, T), hi)
-            dT = 2.0
+            dT = 0.25
             de = (self._bilin(self._E, lr, np.minimum(T + dT, self.T_max))
                   - self._bilin(self._E, lr, np.maximum(T - dT, self.T_min)))
             cv = de / (np.minimum(T + dT, self.T_max)
@@ -290,7 +290,7 @@ class SpanWagnerCO2:
             Tn = np.where(bad, 0.5 * (lo + hi), Tn)
             step = Tn - T
             T = Tn
-            if np.max(np.abs(step)) < 1e-8:
+            if np.max(np.abs(step)) < 1e-6:
                 break
         p = self._bilin(self._P, lr, T)
         a = self._bilin(self._A, lr, T)

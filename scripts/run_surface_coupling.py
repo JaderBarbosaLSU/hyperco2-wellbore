@@ -148,8 +148,8 @@ if __name__ == "__main__":
     print(f"well: D={D_WELL*1000:.1f} mm, V={V_WELL/GAL:.0f} gal",
           flush=True)
     lines = []
-    for case in ("V1", "V2", "V3", "V4"):
-        for n in (24, 48):
+    for n in (24, 48):
+        for case in ("V1", "V2", "V3", "V4"):
             out = run_case(case, n)
             line, _ = endpoint_report(out)
             print(line, flush=True)
@@ -181,7 +181,7 @@ if __name__ == "__main__":
     fig.savefig(RES / "V3_histories.png", dpi=150)
 
     # H2: charging WITH gravity -- HyperCO2 is the reference
-    out = run_case("V3", 96, t_end=900.0, gravity=True, tag="H2")
+    out = run_case("V3", 64, t_end=900.0, gravity=True, tag="H2")
     r = out["result"]
     zeta_ft = (L_WELL - r.z) / 0.3048
     fig, axes = plt.subplots(1, 3, figsize=(12, 4.2), sharey=True)
@@ -205,7 +205,7 @@ if __name__ == "__main__":
     fig.savefig(RES / "H2_profiles.png", dpi=150)
     pwh = float(np.mean(r.p[-1][-2:])) / PSI
     pbh = float(np.mean(r.p[-1][:2])) / PSI
-    print(f"H2 (gravity, n=96): final p_wh={pwh:.0f} psi "
+    print(f"H2 (gravity, n=64): final p_wh={pwh:.0f} psi "
           f"p_bh={pbh:.0f} psi m_well={r.mass[-1]:.0f} kg "
           f"(L1 lumped: 650/1033, 5850 kg) "
           f"budgets m={r.mass_balance_error:.1e} "
