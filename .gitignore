@@ -26,3 +26,5 @@ results/paper_us/
 results/eccsel/*.npz
 results/eccsel/*.pkl
 results/eccsel/*.log
+results/surface/*.pkl
+results/surface/*.log

@@ -305,3 +305,39 @@ def test_hem_blowdown_through_dome_entry(lsu_geom):
     assert np.all(xmin[:max(k_entry - 1, 0)] >= 1.0 - 1e-12)
     assert xmin[-1] < 1.0
     assert r.liquid_mass is not None and r.liquid_mass[-1] > 0.0
+
+
+# ----------------------------------------------------------------------
+# Surface-loop coupling (handoff note: lumped network + inflow BC)
+# ----------------------------------------------------------------------
+def test_surface_coupled_charging_conserves(lsu_geom):
+    """Coupled charging (V3-type, 60 s, gravity off): machine-precision
+    conservation of the coupled system, inflow boundary active, and a
+    two-phase column forming in the well."""
+    from hyperbolic1d.surface import GAL, PSI, l1_network
+    from hyperbolic1d.wellbore import AdiabaticWall
+
+    eos = SpanWagnerCO2(two_phase=True, n_rho=256, n_T=256)
+    net = l1_network(eos, adiabatic=True, v1=True)
+    net.nodes["U"].set_state_pT(eos, 1500 * PSI, 298.15)
+    net.nodes["D"].set_state_pT(eos, 300 * PSI, 298.15)
+    net.nodes["S"].set_state_pT(eos, 300 * PSI, 298.15)
+    L, V = 609.6, 3500.0 * GAL
+    D = float(np.sqrt(4.0 * V / (np.pi * L)))
+    m = WellboreModel(geometry=WellGeometry(depth=L, diameter=D),
+                      choke=ChokeValve(), eos=eos, gravity=False,
+                      friction=False, n_cells=16,
+                      wall_model=AdiabaticWall(),
+                      allow_two_phase=True, surface=net)
+    rho0, _ = eos.rho_e_from_pT(300 * PSI, 298.15)
+    m_sur0 = net.total_mass()
+    r = m.solve(300 * PSI, 298.15, 60.0, n_snapshots=3, hist_stride=100)
+    # the well charged and went two-phase
+    assert r.mass[-1] > 2.0 * rho0 * V
+    assert float(r.x[-1].min()) < 0.5
+    # exact conservation: well budgets and the coupled total
+    assert abs(r.mass_balance_error) < 1e-12
+    assert abs(r.energy_balance_error) < 1e-12
+    m_tot0 = m_sur0 + rho0 * V
+    m_tot1 = net.total_mass() + float(r.mass[-1])
+    assert abs(m_tot1 - m_tot0) / m_tot0 < 1e-12

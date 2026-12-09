@@ -337,6 +337,15 @@ class WellboreModel:
     # any state approaches the tabulated envelope (T_min floor or the
     # liquid-side density cap) where the closure would extrapolate.
     allow_two_phase: bool = False
+    # Surface-loop coupling: a hyperbolic1d.surface.SurfaceNetwork whose
+    # 'WELL'-attached connections REPLACE the choke boundary. The
+    # network's boundary_face() is called once per time step with the
+    # boundary-cell state; it advances the lumped surface nodes with the
+    # same dt and returns the wellhead face (outflow, inflow, or closed,
+    # by the sign of the net connection flow -- see surface.py and the
+    # surface-loop handoff note). Requires the real-fluid path; the
+    # choke field is ignored while this is set.
+    surface: object | None = None
 
     # ------------------------------------------------------------------
     def initial_state(self, p0: float, T0: float,
@@ -429,6 +438,9 @@ class WellboreModel:
         g = eos.gamma if ideal else None
         monitor_sat = hasattr(eos, "saturation_margin")
         hem = bool(self.allow_two_phase)
+        if self.surface is not None and ideal:
+            raise ValueError("surface coupling requires the real-fluid "
+                             "EOS path (SpanWagnerCO2)")
         if hem and not getattr(eos, "two_phase", False):
             raise ValueError(
                 "allow_two_phase=True requires an EOS with equilibrium "
@@ -604,7 +616,15 @@ class WellboreModel:
             # wellhead face flux from the choke model (uses the last cell)
             if step % choke_stride == 0 or not hasattr(
                     self, "_choke_cache"):
-                if ideal:
+                if self.surface is not None:
+                    # surface-coupled boundary: the network advances its
+                    # nodes with this dt and returns the face state
+                    rho_f, u_f, p_f, mdot, E_f, h0_f = \
+                        self.surface.boundary_face(
+                            float(p[-1]), float(rho[-1]), float(u[-1]),
+                            float(a[-1]), float(e[-1]), A, dt, t)
+                    choked = False
+                elif ideal:
                     rho_f, u_f, p_f, mdot, choked = wellhead_face_state(
                         eos, rho[-1], u[-1], p[-1], self.choke, A)
                     E_f = p_f / (g - 1.0) + 0.5 * rho_f * u_f**2
