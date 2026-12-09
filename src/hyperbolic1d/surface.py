@@ -111,8 +111,18 @@ class Connection:
             return 0.0
         return min(1.0, (t - self.t0) / max(self.ramp, 1e-6)) * self.frac
 
-    def advance(self, dt, p_a, p_b, rho_a, rho_b, t):
-        """Semi-implicit momentum update (L1 step 1-4). Returns mdot."""
+    def advance(self, dt, p_a, p_b, rho_a, rho_b, t, Z=0.0):
+        """Semi-implicit momentum update (L1 step 1-4). Returns mdot.
+
+        Z is the acoustic radiation impedance [Pa/(kg/s)] of a
+        distributed volume this connection is attached to (rho*a/A at
+        the coupling face): the face pressure the valve feels responds
+        to CHANGES in the flow it drives, dp_eff = dp - Z*(mdot_new -
+        mdot_old), an implicit linear damping of d(mdot)/dt that leaves
+        the steady flow unbiased. Without it the explicit
+        valve <-> boundary-cell coupling sustains (and at fine grids
+        amplifies) the equalization oscillation -- observed as a V1
+        endpoint ABOVE its initial pressure at n = 48; documented."""
         o = self.opening(t)
         if o <= 0.0:
             self.mdot = 0.0
@@ -123,11 +133,12 @@ class Connection:
         p_up = p_a if dp >= 0.0 else p_b
         R = 1.0 / (2.0 * Av * Av) + self.K
         aa = dt * R / (self.I * rho_up)
-        bb = self.mdot + dt * dp / self.I
+        cc = 1.0 + dt * Z / self.I
+        bb = self.mdot * cc + dt * dp / self.I
         if bb >= 0.0:
-            md = (-1.0 + np.sqrt(1.0 + 4.0 * aa * bb)) / (2.0 * aa)
+            md = (-cc + np.sqrt(cc * cc + 4.0 * aa * bb)) / (2.0 * aa)
         else:
-            md = -(-1.0 + np.sqrt(1.0 - 4.0 * aa * bb)) / (2.0 * aa)
+            md = -(-cc + np.sqrt(cc * cc - 4.0 * aa * bb)) / (2.0 * aa)
         mmax = Av * np.sqrt(rho_up * max(p_up, 1e3))
         if abs(md) > mmax:
             md = np.sign(md) * mmax
@@ -247,7 +258,8 @@ class SurfaceNetwork:
             p_b = p_i if wb else st[c.b]["p"]
             r_a = rho_i if wa else st[c.a]["rho"]
             r_b = rho_i if wb else st[c.b]["rho"]
-            md = c.advance(dt, p_a, p_b, r_a, r_b, t)
+            Z = rho_i * a_i / A_well if (wa or wb) else 0.0
+            md = c.advance(dt, p_a, p_b, r_a, r_b, t, Z=Z)
             if not (wa or wb):
                 if md != 0.0:                    # internal connection
                     h_up = st[c.a]["h"] if md >= 0.0 else st[c.b]["h"]
