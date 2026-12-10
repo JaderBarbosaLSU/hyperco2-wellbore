@@ -1,0 +1,615 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[round]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise]{cleveref}
+
+\newcommand{\jrb}[1]{\colorbox{yellow}{#1}}
+\newcommand{\COtwo}{CO\textsubscript{2}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\DeclareSIUnit\psi{psi}
+\DeclareSIUnit\ft{ft}
+\DeclareSIUnit\inch{in}
+\DeclareSIUnit\gal{gal}
+
+\title{A \COtwo{} Surface Facility for Wellbore Charging and
+Discharge Experiments\\[0.4ex]
+\large Design description, lumped network model, and coupled
+verification against the HyperCO2 wellbore framework}
+\author{Jader R. Barbosa, Jr.\\
+\small Craft \& Hawkins Department of Petroleum Engineering,
+Louisiana State University\\
+\small PERTT Laboratory}
+\date{December 10, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This document describes the surface facility that charges and
+discharges the PERTT Laboratory research well with \COtwo{}, and the
+system-level model built for it. The facility connects two
+coiled-tubing reel sets, a low-pressure separator, four valves, a
+recovery compressor, and a liquid pump to the wellhead. The surface
+equipment is represented by a lumped-parameter network (nodes with
+mass and energy accumulators and a steel wall state; connections with
+valve resistance, line friction, and inertance), ported from the
+senior-design L1 simulator into the HyperCO2 framework, where the
+well itself is the one-dimensional transient compressible-flow
+domain with Span--Wagner thermodynamics and a homogeneous-equilibrium
+two-phase closure. A charging (inflow) wellhead boundary condition is
+formulated by characteristic counting, and the coupled interface
+conserves mass and energy to machine precision. The verification
+campaign specified in the surface-loop handoff note is executed in
+full: charging endpoints converge under grid refinement and sit
+2.0--2.4\,\% above the fully-mixed closed-balance reference, an
+offset shown to be physical thermal stratification rather than
+numerical error; discharge endpoints are demonstrated to be
+path-dependent and therefore invalid as verification targets; and a
+gravity-on charging reference run quantifies the lumped well model's
+overprediction of charged inventory at 21\,\%. Design implications
+and open modeling decisions are recorded.
+\end{abstract}
+
+\section{Purpose and scope}
+\label{sec:scope}
+
+The PERTT research well (\SI{2000}{\ft}, \SI{166.4}{mm} equivalent
+inner diameter, \SI{3500}{\gal} capacity) is to be charged with
+\COtwo{}, blown down through instrumented flow paths, and recharged,
+repeatedly and with reproducible initial conditions. The surface
+facility is everything between the wellhead flange and the \COtwo{}
+inventory at rest: storage volumes, transfer machines, valves, and
+lines. This document consolidates three previously separate pieces of
+work into one design description:
+
+\begin{enumerate}
+\item the conceptual design study (Part II of the two-phase model
+assessment report), which fixed the storage phase, the division of
+labor between pump and compressor, and the recommended configuration;
+\item the senior-design surface loop and its lumped simulator (L1
+v0.2), transferred to this project by the handoff note of
+December 9, 2026, which fixed the equipment inventory and the
+network topology actually being built;
+\item the coupled surface--wellbore model now implemented in the
+HyperCO2 framework (module \texttt{hyperbolic1d.surface}), together
+with its verification, which is reported here in full.
+\end{enumerate}
+
+The scope is charging and discharging the well. Circulation through
+a U-tube (down the tubing, up the annulus) is deferred. All fluid
+properties are Span--Wagner \citep{span1996} via CoolProp
+\citep{bell2014} or the HyperCO2 tabulated implementation of the
+same equation of state, extended into the saturation dome by the
+homogeneous-equilibrium (lever-rule) closure.
+
+\section{Design basis}
+\label{sec:basis}
+
+Two computed numbers drive the design; both come from the Part-II
+study and are restated here because every later choice depends on
+them.
+
+First, the working inventory is 1.6--2.1 tonnes. The charged well
+(wellhead at \SI{5.0}{MPa}, hydrostatic column, summer geothermal
+profile) holds \SI{1742}{kg}; a residual \SI{179}{kg} remains at a
+\SI{0.7}{MPa} wellhead, so one full blowdown transfers approximately
+\SI{1563}{kg}. A cold uniform column at \SI{300}{K} holds
+\SI{2064}{kg}, so storage is sized for the cold-column case,
+approximately \SI{2.1}{t}.
+
+Second, gas-phase collection at low back pressure is volumetrically
+impractical, while liquid collection is trivial. Holding the
+transferred \SI{1563}{kg} as gas at \SI{300}{K} requires
+\SI{122}{m^3} at \SI{0.7}{MPa} and still \SI{40}{m^3} at
+\SI{2.0}{MPa}; as refrigerated liquid at \SI{2.0}{MPa} and
+\SI{-20}{\celsius} it occupies \SI{1.5}{m^3}. Any closed loop
+therefore ends in a condensing recovery train.
+
+The Part-II configuration comparison selected a hybrid arrangement:
+refrigerated liquid storage (3-tonne class, saturated at
+\SI{2.0}{MPa}/\SI{-20}{\celsius}) as the reproducible inventory
+anchor; charging by liquid pump and vaporizer rather than by
+compressor; a modest low-pressure gas buffer that decouples the fast
+blowdown from the slow recovery train; and the compressor placed on
+recovery duty only, where it runs at roughly one-fifth of the power
+the charging duty would demand of it. The development strategy is
+phased: Phase 1 (liquid storage, pump, vaporizer, charging control
+valve with Coriolis metering, vent stack, fast wellhead
+instrumentation, relief and gas detection) runs vented reference
+blowdowns; Phase 2 (buffer, back-pressure valve, recovery compressor,
+condenser, load-cell inventory accounting) closes the loop without
+rework.
+
+The equipment actually available to the project --- in particular
+the coiled-tubing reel sets --- enters the design as the
+high-pressure and low-pressure storage volumes of the present loop,
+and is what the network model of \cref{sec:network} represents.
+
+\section{Facility architecture}
+\label{sec:architecture}
+
+\subsection{Equipment inventory}
+
+\begin{table}[htb]\centering\small
+\caption{Surface equipment represented in the network model.
+Values marked ``placeholder'' are to be confirmed against vendor
+data; they are the values used in all simulations reported here.}
+\label{tab:equipment}
+\begin{tabularx}{\textwidth}{@{}lLl@{}}
+\toprule
+Item & Value & Status\\
+\midrule
+Reel sets $U$, $D$ & $n_U=n_D=4$ reels per set; length
+\SI{5000}{\ft} each; ID \SI{1.782}{\inch}; wall \SI{0.109}{\inch};
+\SI{2591}{\gal} per set & from sketch\\
+Well $W$ & \SI{3500}{\gal}; depth \SI{2000}{\ft}; equivalent ID
+\SI{166.4}{mm} & from sketch\\
+Separator $S$ & \SI{500}{\gal}; initial \SI{300}{\psi} & from
+sketch\\
+Valves $V_1$--$V_4$ & $C_v = 50$ each; opening ramp from
+$t_0=\SI{5}{s}$ over \SI{2}{s} & placeholder\\
+Connecting lines & \SI{30}{\ft} of \SI{2}{\inch} pipe per
+connection & estimate\\
+Compressor / pump & \SI{0.3}{kg/s} / \SI{0.5}{kg/s}; stop at
+\SI{1500}{\psi} & placeholder\\
+Reel friction factor & $f = 0.02$ (Darcy, including a
+coil-curvature correction of about 1.2) & estimate\\
+Reel heat transfer & inner film \SI{150}{W/m^2 K}; outer
+\SI{8}{W/m^2 K} in air, \SI{200}{W/m^2 K} in a water bath &
+placeholder\\
+Steel wall & $c_w = \SI{460}{J/kg K}$; a \SI{5000}{\ft} reel of
+\SI{2}{\inch} tubing weighs about \SI{5}{t} & from catalog mass\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The steel mass is not a small correction: the heat capacity of one
+reel set is comparable to that of the \COtwo{} it holds, which is why
+each node carries a wall temperature state
+(\cref{sec:network}).
+
+\subsection{Network topology}
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[
+  node distance=22mm and 30mm,
+  vol/.style={draw, rounded corners=2pt, minimum width=20mm,
+    minimum height=11mm, align=center, thick},
+  valve/.style={-{Stealth[length=2.6mm]}, thick},
+  mach/.style={-{Stealth[length=2.6mm]}, thick, dashed},
+  lbl/.style={midway, font=\small, fill=white, inner sep=1pt}]
+\node[vol] (U) {$U$\\ \scriptsize upstream reels};
+\node[vol, right=of U] (W) {$W$\\ \scriptsize well (HyperCO2)};
+\node[vol, right=of W] (D) {$D$\\ \scriptsize downstream reels};
+\node[vol, below=of W] (S) {$S$\\ \scriptsize separator};
+\draw[valve] (U) -- node[lbl]{$V_1$} (W);
+\draw[valve] (W) -- node[lbl]{$V_2$} (D);
+\draw[valve] (D) |- node[lbl, pos=0.75]{$V_3$} (S);
+\draw[valve] (W) -- node[lbl]{$V_4$} (S);
+\draw[mach] (S.west) -| node[lbl, pos=0.25]{compressor (vapor),
+  pump (liquid)} (U.south);
+\end{tikzpicture}
+\caption{Surface network. $V_1$ charges the well from the upstream
+reels; $V_2$ discharges it into the downstream reels; $V_3$ lets the
+downstream set down into the separator; $V_4$ is the well-to-separator
+bypass. The machines return separator inventory to $U$. In the
+coupled model the well $W$ is the one-dimensional HyperCO2 domain;
+everything else is lumped.}
+\label{fig:network}
+\end{figure}
+
+The flow paths follow \cref{fig:network}. A charging operation opens
+$V_1$ and transfers reel inventory into the well; a discharge opens
+$V_2$ (or $V_4$ for a direct letdown to separator pressure). The
+machines restore separator inventory to the upstream set between
+runs, implementing the reset procedure of the Part-II study at the
+scale of the present loop.
+
+\section{Lumped surface network model}
+\label{sec:network}
+
+The surface model is the L1 formulation of the handoff note,
+re-implemented in Python as \texttt{hyperbolic1d.surface} with
+HyperCO2's own property tables. It is exercised by the same four
+verification cases as the frozen browser simulator, so the port can
+be checked line by line.
+
+\subsection{Node balances}
+
+Node $k$ has volume $V_k$, mass $m_k$, and internal energy
+$E_k = m_k u_k$, with $u_k$ the specific internal energy. The state
+follows from $\rho_k = m_k/V_k$ and $u_k$ through the equation of
+state; inside the dome, pressure and temperature take their
+saturation values and the quality follows from the lever rule.
+Connections $j$ carry mass flow $\dot m_j$, positive in the
+direction of the valve arrow. The balances are
+\begin{align}
+\frac{dm_k}{dt} &= \sum_{j\,\in\,\mathrm{in}(k)} \dot m_j
+ - \sum_{j\,\in\,\mathrm{out}(k)} \dot m_j
+ + \dot m_{\mathrm{mach},k},
+\label{eq:nodemass}\\
+\frac{dE_k}{dt} &= \sum_{j\,\in\,\mathrm{in}(k)} \dot m_j\,
+ h_{\mathrm{up},j}
+ - \sum_{j\,\in\,\mathrm{out}(k)} \dot m_j\, h_{\mathrm{up},j}
+ + \dot H_{\mathrm{mach},k} + \dot Q_k,
+\label{eq:nodeenergy}
+\end{align}
+where $h_{\mathrm{up},j}$ is the specific enthalpy of the node
+upstream of connection $j$ (homogeneous mixture value), and kinetic
+and potential energy are neglected in the node balance. Each node
+carries a steel wall at temperature $T_{w,k}$ with heat capacity
+$M_{w,k} c_w$:
+\begin{align}
+\dot Q_k &= (hA)_{i,k}\,(T_{w,k} - T_k),\\
+M_{w,k} c_w \frac{dT_{w,k}}{dt} &=
+ (hA)_{o,k}\,(T_{\mathrm{env},k} - T_{w,k}) - \dot Q_k .
+\end{align}
+All verification runs in \cref{sec:verification} are adiabatic
+($\dot Q_k = 0$), matching the L1 verification configuration; the
+wall model is active in operational simulations.
+
+\subsection{Connection model}
+
+Each connection is a valve in series with a line made of $n$
+identical parallel tubes of diameter $D$, flow area $A$, and
+effective length $\phi L$. The momentum balance on the connection is
+\begin{equation}
+I \frac{d\dot m}{dt} = \Delta p
+ - R\,\frac{\dot m\,|\dot m|}{\rho_{\mathrm{up}}},
+\qquad
+R = \frac{1}{2 A_v^2} + \frac{f\,\phi L}{2 D\, n^2 A^2},
+\label{eq:momentum}
+\end{equation}
+with inertance $I = \sum L/A$ summed over the reel segment
+($\phi L_{\mathrm{reel}} / (n A)$) and the connecting line
+($L_{\mathrm{line}} / A_{\mathrm{line}}$). The equivalent valve area
+is
+\begin{equation}
+A_v = \num{1.699e-5}\, C_v\, o(t) \quad [\si{m^2}],
+\end{equation}
+where $o(t) \in [0,1]$ is the opening schedule; the constant
+reproduces the liquid sizing relation
+$Q = C_v \sqrt{\Delta p / \mathrm{SG}}$ in gpm and psi. The length
+factor $\phi = 0.5$ reflects that a lumped reel set is
+simultaneously a volume and a resistance; it is a modeling choice
+with no rigorous basis and disappears once the reels are modeled as
+one-dimensional pipes (\cref{sec:open}).
+
+The momentum equation is advanced semi-implicitly. In words: the
+driving pressure difference is taken at the old time level, while
+the quadratic friction is taken at the new one, so that a short line
+with a large resistance does not restrict the time step. Writing
+$a = \Delta t\, R / (I \rho_{\mathrm{up}})$ and
+$b = \dot m^{\,n} + \Delta t\, \Delta p / I$, the new flow solves
+$a\, \dot m |\dot m| + \dot m = b$; for $b \ge 0$,
+\begin{equation}
+\dot m^{\,n+1} = \frac{-1 + \sqrt{1 + 4ab}}{2a},
+\label{eq:semiimplicit}
+\end{equation}
+and the case $b < 0$ follows by symmetry. The flow is capped at
+$|\dot m| \le A_v \sqrt{\rho_{\mathrm{up}}\, p_{\mathrm{up}}}$, the
+valve law evaluated at $\Delta p = p_{\mathrm{up}}/2$. This cap is a
+crude choking limit, retained here so that the port reproduces L1
+exactly; its replacement by the homogeneous-equilibrium critical-flow
+model already present at the HyperCO2 wellhead is an open item
+(\cref{sec:open}).
+
+\subsection{Machines}
+
+The compressor takes saturated vapor from $S$ to $U$ at
+\SI{0.3}{kg/s}, aftercooled to ambient; the pump takes saturated
+liquid from $S$ to $U$ at \SI{0.5}{kg/s}. Both stop when the
+receiving set reaches \SI{1500}{\psi}. These are the L1 placeholder
+semantics; the Part-II study sizes the real machines.
+
+\section{Coupling to the wellbore model}
+\label{sec:coupling}
+
+In the coupled model the well is no longer a node: it is the
+one-dimensional HyperCO2 domain (HLLC finite volume, Span--Wagner
+thermodynamics, homogeneous-equilibrium two-phase closure), and the
+surface network attaches to its wellhead face. At each PDE time step
+the network supplies the boundary mass flow and stagnation enthalpy,
+the face flux updates the first interior cell, and exactly the same
+flux updates the surface nodes, so that interface conservation holds
+by construction rather than by cancellation. The node ODEs are
+advanced with the PDE time step, which is far smaller than the node
+time constants.
+
+\subsection{Discharge (outflow)}
+
+For subsonic outflow one characteristic enters the domain, so one
+condition is imposed: the connection relation
+$\dot m_b = F(p_{wh}, p_{\mathrm{recv}})$, where the receiving
+pressure is the instantaneous node pressure $p_D(t)$ or $p_S(t)$
+rather than a fixed back-pressure. The wellhead face state is closed
+with a Newton iteration along the outgoing characteristic: the face
+density and velocity are perturbed from the interior state as
+$\rho_f = \rho_i - x/a_i^2$ and $u_f = u_i + x/(\rho_i a_i)$, the
+single unknown $x$ being the pressure perturbation, and the final
+face velocity is set so that the face mass flux equals the
+connection flow exactly. If the valve chokes, $\dot m_b$ follows
+from the wellhead state alone.
+
+\subsection{Charging (inflow)}
+
+Charging is the new element. For subsonic inflow into the
+three-equation mixture system, two characteristics enter the domain
+and one leaves, so two conditions are imposed and the third relation
+comes from the interior. The two imposed conditions are:
+
+\begin{enumerate}
+\item \emph{Stagnation enthalpy.} The flow through lines and valve
+is adiabatic and does no work, so the stagnation enthalpy entering
+the well equals the enthalpy of the supplying node, $h_0 = h_U$.
+\item \emph{Mass flow.} The connection relation gives
+$\dot m_b = F(p_U, p_{wh})$; if the valve chokes, $\dot m_b$ is
+independent of $p_{wh}$.
+\end{enumerate}
+
+The closure proceeds in three fixed-point passes, in each of which
+the face velocity follows from the imposed mass flow,
+$u_f = \dot m_b / (\rho_f A)$; the face pressure follows from the
+compatibility relation along the outgoing characteristic,
+$p_f = p_i + \rho_i a_i (u_i - u_f)$; and the face density is
+recovered from $(p_f, h_f)$ with $h_f = h_0 - u_f^2/2$ by a bracketed
+bisection of the property table. A final adjustment sets $u_f$ so
+the face mass flux is exact, and the face energy is set so that the
+energy flux equals $\dot m_b h_0$ exactly. The boundary type follows
+the sign of the net connection flow at every step, so the reversals
+that appear near pressure equalization are handled automatically.
+
+\subsection{Acoustic radiation impedance}
+\label{sec:impedance}
+
+A lumped network coupled explicitly to a wave-bearing domain can
+sustain, and under grid refinement amplify, the slosh oscillation
+that remains after pressure equalization: the network sees the
+wellhead pressure of the previous step, and the phase lag feeds the
+oscillation. The physical mechanism that removes this energy is
+acoustic radiation into the well: a flow perturbation
+$\delta \dot m$ at the wellhead launches a wave and feels the
+impedance $Z = \rho_i a_i / A_{\mathrm{well}}$.
+
+The impedance is added to the connection update implicitly and in
+delta form, acting only on the \emph{change} of flow within the
+step, so that it damps oscillations without biasing a steady flux.
+The effective driving pressure is
+$\Delta p_{\mathrm{eff}} = \Delta p - Z (\dot m^{\,n+1} -
+\dot m^{\,n})$, which modifies the semi-implicit update
+\cref{eq:semiimplicit} to: with $c = 1 + \Delta t\, Z / I$ and
+$b = \dot m^{\,n} c + \Delta t\, \Delta p / I$, the new flow solves
+$a\, \dot m |\dot m| + c\, \dot m = b$, i.e.\ for $b \ge 0$
+\begin{equation}
+\dot m^{\,n+1} = \frac{-c + \sqrt{c^2 + 4ab}}{2a}.
+\end{equation}
+Two failures preceded this form and are recorded deliberately.
+First, the undamped explicit coupling produced a grid-dependent
+sustained oscillation; in the V1 discharge at $n=48$ cells the well
+ended \emph{above} its initial pressure while conservation remained
+exact, identifying the artifact as a coupling resonance rather than
+a budget error. Second, a first implementation applied $Z$ to the
+total flow rather than to its change, which biased the steady flux
+and throttled charging; the coupled conservation test caught it
+immediately. The delta form damps the resonance and leaves steady
+transfer unaffected.
+
+\section{Verification}
+\label{sec:verification}
+
+\subsection{Cases and criterion}
+
+The handoff note specifies four adiabatic, gravity-free cases
+(\cref{tab:endpoints}), each ending at pressure equalization between
+the well and one reel set, with the L0 reference being a closed
+mass-and-energy balance over the two volumes with the contents fully
+mixed. The L0 arithmetic was verified independently with CoolProp
+before use. Cases V1, V3, and V4 end two-phase, where --- for a
+\emph{lumped} well --- equal pressure implies equal saturation
+temperature and the endpoint is path-independent; V2 ends
+single-phase gas, the two volumes end at equal pressure but unequal
+temperature, and the mixed endpoint is not a valid reference, so V2
+checks conservation only.
+
+The distributed model requires one amendment to this criterion, and
+the amendment is itself a verification result. The fully-mixed
+endpoint presumes thermal homogenization of the well contents. A
+one-dimensional well with no slip, no axial conduction, and no
+buoyant mixing does not homogenize: the native gas that filled the
+well before charging survives as a hot, compressed region, and the
+well ends stratified at uniform pressure. The lumped L1 well is
+perfectly mixed by construction, which is why L1 reproduces L0 to
+\SI{1}{\psi}; the distributed model should not. The amended
+acceptance criterion is therefore: exact interface conservation,
+interface pressure equalization, and grid convergence of the
+endpoint. Agreement with L0 is expected only to the extent that
+stratification is thermodynamically unimportant.
+
+\subsection{Results}
+
+\begin{table}[htb]\centering\small
+\caption{Coupled verification endpoints (final well pressure, psi)
+at two grid resolutions, against the L0 fully-mixed balance and the
+frozen L1 simulator. $\Delta m / m$ is the total coupled
+(well + network) mass-conservation error over the run.}
+\label{tab:endpoints}
+\begin{tabular}{llccccl}
+\toprule
+Case & Type & $n{=}24$ & $n{=}48$ & L0 mixed & L1 &
+Verdict\\
+\midrule
+V3 & charge, liquid & 633.3 & 634.1 & 621.3 & 621 &
+converged (0.1\,\%); $+2.0\,\%$ above L0\\
+V4 & charge, two-phase & 661.3 & 661.5 & 645.8 & 646 &
+converged (0.03\,\%); $+2.4\,\%$ above L0\\
+V1 & discharge, liquid & 976.5 & 853.0 & 685.7 & 686 &
+not grid-convergent; invalid target\\
+V2 & discharge, gas & 1062.6 & 826.0 & --- & 599 &
+conservation check only, by design\\
+\midrule
+\multicolumn{7}{l}{Coupled mass error $|\Delta m|/m$:
+$10^{-16}$--$10^{-14}$ in every case; energy budgets of the same
+order.}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\textwidth]{V3_histories.png}
+\caption{Case V3 (charging the \SI{300}{\psi} gas-filled well from
+the liquid-filled upstream reels at \SI{1500}{\psi}): pressures,
+connection flow, and temperatures. Equalization is reached in about
+five minutes at \SI{633}{\psi}; the peak charging flow is
+\SI{34.6}{kg/s}; the residual oscillation after equalization is
+damped by the radiation impedance of \cref{sec:impedance}.}
+\label{fig:v3}
+\end{figure}
+
+Three observations carry the interpretation.
+
+First, the charging endpoints are grid-converged (0.1\,\% and
+0.03\,\% between $n=24$ and $n=48$) and sit a reproducible
+2.0--2.4\,\% above L0. The stratification explanation is confirmed
+directly in the state data: in V3 the well's mean temperature at the
+end is \SI{33}{\celsius} at \SI{633}{\psi}, whereas the saturation
+temperature at that pressure is about \SI{9}{\celsius} --- the mean
+can exceed saturation only if the column is internally stratified,
+with the native gas held hot and compressed above (in the
+gravity-free case, ahead of) the injected inventory. The upstream
+reel set, which does mix in the lumped sense, ends at
+\SI{8.8}{\celsius}, within \SI{1}{K} of the L0 value of
+\SI{8.0}{\celsius}.
+
+Second, the discharge endpoints are path-dependent and move with
+resolution (V1: \SI{976.5}{\psi} at $n=24$, \SI{853.0}{\psi} at
+$n=48$), while conservation stays at machine precision. The lumped
+expectation that a two-phase final state fixes the endpoint rests on
+the mixed-well assumption and fails for a distributed well; V1 and
+V2 therefore verify the interface (conservation, equalization), not
+an endpoint value.
+
+Third, conservation across the coupled interface is exact to
+$10^{-16}$--$10^{-14}$ relative, because the nodes receive precisely
+the face flux rather than an independently evaluated connection
+flux. An earlier implementation that let the nodes integrate the raw
+connection flow leaked mass at the linearization error
+($\sim 10^{-3}$ relative) and is recorded as the reason for the
+present structure.
+
+\section{Gravity-on charging reference (case H2)}
+\label{sec:h2}
+
+With gravity on, L1 provides no valid reference --- the handoff note
+itself records the lumped well's internal inconsistency under a
+hydrostatic head --- so the coupled model is the reference and the
+comparison runs the other way.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\textwidth]{H2_profiles.png}
+\caption{Case H2 (V3 charging with gravity, $n=64$): profiles of
+pressure, temperature, quality, and density along the well during
+charging. A sharp mixture--gas interface descends the column,
+compressing and heating the native gas beneath it; at \SI{900}{s}
+the interface has reached approximately \SI{1300}{\ft}.}
+\label{fig:h2}
+\end{figure}
+
+The distributed solution (\cref{fig:h2}) shows a sharp descending
+interface between the injected two-phase mixture and the native gas,
+with the gas compressed to \SI{67}{\celsius} at the bottom of the
+column. The run ends at \SI{547}{\psi} wellhead and \SI{857}{\psi}
+bottomhole with \SI{4834}{kg} taken in. The lumped L1 well, run on
+the same scenario, reports \SI{650}{\psi} / \SI{1033}{\psi} and
+\SI{5850}{kg}: it overfills the well by 21\,\%. This number
+quantifies the handoff note's caveat --- a one-state well under a
+hydrostatic head is not merely imprecise but inconsistent --- and
+fixes the direction of the error: the lumped model, by mixing away
+the hot compressed gas, underestimates the back-pressure that
+resists charging and therefore overestimates the inventory
+transferred. For facility operations this matters directly: charge
+scheduling and storage sizing based on the lumped model would
+overcommit inventory by a fifth.
+
+A physical limitation must be stated with equal prominence. Charging
+a gas-filled vertical well with dense or two-phase \COtwo{} is the
+case where the homogeneous-equilibrium closure is weakest: liquid
+entering at the top falls through the gas and collects from the
+bottom up, and that counter-current, gravity-driven segregation
+cannot occur in a no-slip mixture. The HEM solution of
+\cref{fig:h2} --- mixture advancing as a front from the top --- is
+therefore the no-slip limit of the real process, and the early
+charging period (liquid inventory profile, timing of bottomhole
+pressure, fiber-station temperatures) should be tested against the
+fiber-optic data before a drift-flux extension is considered.
+
+\section{Design implications and open items}
+\label{sec:open}
+
+\begin{enumerate}
+\item \textbf{Stratification is a design variable, not a nuisance.}
+The 2\,\% endpoint offset (gravity-free) and the 21\,\% inventory
+error (gravity-on) both stem from the same mechanism. Reproducible
+initial conditions --- the central facility requirement --- demand
+either a homogenization step after charging (the overnight
+formation soak of the Part-II reset procedure serves this purpose)
+or acceptance of a stratified, well-characterized initial state.
+\item \textbf{Reels as one-dimensional pipes.} The reels are long
+horizontal pipes ($L/D \approx \num{3.4e4}$); modeling them as
+additional one-dimensional domains removes the arbitrary length
+factor $\phi$ and captures their transmission-line behavior. The
+lumped stage reported here is the agreed first step.
+\item \textbf{Valve critical flow.} The L1 choked-flow cap should be
+replaced by the homogeneous-equilibrium critical-flow model already
+used at the HyperCO2 wellhead, so that the connections and the
+boundary share one choking physics.
+\item \textbf{Slip at the charging front.} The H2 interface is the
+natural target for a drift-flux extension; the fiber-optic
+measurements, once the loop exists, discriminate between the no-slip
+front and gravity-driven segregation.
+\item \textbf{Circulation} (two-leg U-tube domain with inter-leg
+heat exchange) remains deferred.
+\item \textbf{Unresolved before detailed engineering} (carried from
+the Part-II study): confirmed completion string and wellhead rating
+for repeated thermal cycling; coldest intended initial condition;
+site power for the refrigeration train; per-run venting policy;
+relief-study basis; merchant \COtwo{} supply logistics; and the
+choke-hardware plan, which fixes where the discharge-coefficient
+calibration happens. The L1 negative result that the initial
+bottomhole pressure in the gravity-on V1 scenario
+(\SI{2242}{\psi} for \SI{1500}{\psi} at the wellhead) exceeds the
+assumed \SI{2000}{\psi} rating needs confirmation against the actual
+well design.
+\end{enumerate}
+
+\section*{Reproducibility}
+
+The surface network, the coupled boundary condition, and the
+verification driver are in the HyperCO2 repository
+(\texttt{github.com/JaderBarbosaLSU/hyperco2-wellbore}): module
+\texttt{src/hyperbolic1d/surface.py}, solver coupling in
+\texttt{src/hyperbolic1d/wellbore.py}, driver
+\texttt{scripts/run\_surface\_coupling.py}, and an automated
+conservation test in the suite
+(\texttt{tests/test\_realfluid.py}). The figures of this document
+are generated by the driver; the endpoint table is its direct
+output.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

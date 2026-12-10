@@ -28,3 +28,9 @@ results/eccsel/*.pkl
 results/eccsel/*.log
 results/surface/*.pkl
 results/surface/*.log
+paper-surface/main.aux
+paper-surface/main.log
+paper-surface/main.out
+paper-surface/main.bbl
+paper-surface/main.blg
+paper-surface/main.pdf
