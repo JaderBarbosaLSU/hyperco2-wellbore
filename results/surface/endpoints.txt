@@ -1,0 +1,8 @@
+V1 n= 24: well   976.5 psi  21.74 C (m=  9395 kg) | D   972.8 psi  26.81 C | dm_total=+7.48e-16 | well budgets m=-1.2e-15 E=+1.6e-15 | L0 685.7/12.0 | L1 686/12.0
+V2 n= 24: well  1062.6 psi  43.64 C (m=  2796 kg) | D  1060.6 psi  66.85 C | dm_total=+3.42e-15 | well budgets m=+5.2e-15 E=-1.2e-15
+V3 n= 24: well   633.3 psi  32.96 C (m=  3650 kg) | U   633.5 psi   8.78 C | dm_total=+2.60e-15 | well budgets m=-2.1e-14 E=-4.6e-15 | L0 621.3/8.0 | L1 621/8.0
+V4 n= 24: well   661.3 psi  34.34 C (m=  2381 kg) | U   661.2 psi  10.51 C | dm_total=-2.55e-15 | well budgets m=-1.1e-14 E=-1.6e-14 | L0 645.8/9.6 | L1 646/9.5
+V1 n= 48: well   853.0 psi  23.18 C (m=  9201 kg) | D   855.3 psi  21.24 C | dm_total=-2.06e-15 | well budgets m=-6.7e-16 E=+1.1e-15 | L0 685.7/12.0 | L1 686/12.0
+V2 n= 48: well   826.0 psi  30.77 C (m=  2078 kg) | D   826.1 psi  66.85 C | dm_total=-1.54e-15 | well budgets m=-4.4e-16 E=+1.2e-15
+V3 n= 48: well   634.1 psi  34.94 C (m=  3640 kg) | U   634.2 psi   8.83 C | dm_total=-2.20e-15 | well budgets m=-2.5e-14 E=+6.7e-15 | L0 621.3/8.0 | L1 621/8.0
+V4 n= 48: well   661.5 psi  35.50 C (m=  2380 kg) | U   661.5 psi  10.52 C | dm_total=+1.59e-15 | well budgets m=-1.7e-14 E=+1.4e-14 | L0 645.8/9.6 | L1 646/9.5
